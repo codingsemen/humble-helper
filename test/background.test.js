@@ -246,7 +246,7 @@ test("returns Steam counts without exposing the library IDs to extension pages",
     initialStorage: {
       snapshot: freshSnapshot({ ownedAppIds: [10, 20], wishlistAppIds: [30] }),
       titleCache: {
-        example: { appId: "10", steamName: "Example", confidence: 1, fetchedAt: Date.now(), version: 7 }
+        example: { appId: "10", steamName: "Example", confidence: 1, fetchedAt: Date.now(), version: 8 }
       }
     }
   });
@@ -552,7 +552,7 @@ test("uses a retained saved snapshot for bundle analysis despite a current auth 
           steamName: "Saved Game",
           confidence: 1,
           fetchedAt: currentTime,
-          version: 7
+          version: 8
         }
       }
     },

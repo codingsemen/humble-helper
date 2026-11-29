@@ -270,19 +270,21 @@
     icon.setAttribute("aria-hidden", "true");
     icon.textContent = statusIcon(item.state);
     label.className = "hsf-status__label";
-    label.textContent = statusLabel(item.state);
+    label.textContent = item.state === "owned" && item.match && item.match.baseGameOnly
+      ? "Edition extras not checked" : statusLabel(item.state);
     status.append(icon, label);
     return status;
   }
 
-  function createOwnedRibbon() {
+  function createOwnedRibbon(item) {
     var ribbon = document.createElement("div");
     ribbon.className = "hsf-owned-ribbon";
-    ribbon.setAttribute("aria-label", "Owned on Steam");
+    var label = item.match && item.match.baseGameOnly ? "Base game owned" : "Owned on Steam";
+    ribbon.setAttribute("aria-label", label);
     var icon = document.createElement("span");
     icon.setAttribute("aria-hidden", "true");
     icon.textContent = "✓ ";
-    ribbon.append(icon, "Owned on Steam");
+    ribbon.append(icon, label);
     return ribbon;
   }
 
@@ -328,9 +330,13 @@
   function renderSummary(analysis) {
     var items = analysis.items || [];
     var owned = items.filter(function countOwned(item) { return item.state === "owned" || item.state === "both"; }).length;
+    var baseOwned = items.filter(function countBaseOwned(item) {
+      return (item.state === "owned" || item.state === "both") && item.match && item.match.baseGameOnly;
+    }).length;
     var wishlisted = items.filter(function countWishlist(item) { return item.state === "wishlist" || item.state === "both"; }).length;
     var unmatched = items.filter(function countUnmatched(item) { return item.state === "unmatched"; }).length;
-    var parts = ["Steam: " + owned + " owned"];
+    var parts = ["Steam: " + (owned - baseOwned) + " owned"];
+    if (baseOwned) parts.push(baseOwned + (baseOwned === 1 ? " base game owned" : " base games owned"));
     if (wishlisted) {
       parts.push(wishlisted + " wishlisted");
     }
@@ -387,12 +393,14 @@
       var wishlistRibbon = card.querySelector(".hsf-wishlist-ribbon");
       var shouldRibbon = item.state === "owned" || item.state === "both";
       var shouldWishlistRibbon = item.state === "wishlist" || item.state === "both";
-      var shouldShowStatus = item.state !== "owned";
+      var baseGameOnly = Boolean(item.match && item.match.baseGameOnly);
+      var shouldShowStatus = item.state !== "owned" || baseGameOnly;
       var ribbonHost = ribbon && ribbon.parentElement;
       var ribbonPlaced = Boolean(ribbon) && (ribbonHost === card || ribbonHost.classList.contains("hsf-ribbon-host"));
       var wishlistRibbonHost = wishlistRibbon && wishlistRibbon.parentElement;
       var wishlistRibbonPlaced = Boolean(wishlistRibbon) && (wishlistRibbonHost === card || wishlistRibbonHost.classList.contains("hsf-ribbon-host"));
       var isCurrent = card.dataset.hsfCard === item.state &&
+        (!shouldRibbon || ribbon && ribbon.getAttribute("aria-label") === (baseGameOnly ? "Base game owned" : "Owned on Steam")) &&
         Boolean(status) === shouldShowStatus &&
         (!shouldShowStatus || status.dataset.hsfMachine === (item.machineName || "")) &&
         card.classList.contains("hsf-card--dim") === shouldDim &&
@@ -409,7 +417,7 @@
         card.classList.add("hsf-card--dim");
       }
       if (shouldRibbon) {
-        ribbonHostForCard(card).appendChild(createOwnedRibbon());
+        ribbonHostForCard(card).appendChild(createOwnedRibbon(item));
       }
       if (shouldWishlistRibbon) {
         ribbonHostForCard(card).appendChild(createWishlistRibbon());

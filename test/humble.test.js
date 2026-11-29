@@ -8,7 +8,7 @@ const fixture = fs.readFileSync(require.resolve("./fixtures/humble-next-cards.ht
 const content = fs.readFileSync(require.resolve("../content/humble.js"), "utf8");
 const shared = fs.readFileSync(require.resolve("../shared.js"), "utf8");
 
-function harness(html = fixture, pathname = "/games/survival-fittest") {
+function harness(html = fixture, pathname = "/games/survival-fittest", decorate = item => item) {
   const { window, document } = parseHTML(`<html><body>${html}</body></html>`);
   const timers = new Map();
   const messages = [];
@@ -29,7 +29,7 @@ function harness(html = fixture, pathname = "/games/survival-fittest") {
       async sendMessage(message) {
         messages.push(JSON.parse(JSON.stringify(message)));
         if (message.type === "GET_SETTINGS") return { showWishlist: true, dimOwned: true };
-        return { items: message.items.map((item, index) => ({ ...item, state: index % 2 ? "wishlist" : "owned" })) };
+        return { items: message.items.map((item, index) => decorate({ ...item, state: index % 2 ? "wishlist" : "owned" })) };
       }
     } }
   };
@@ -123,4 +123,20 @@ test("still reads legacy page data and marks legacy cards", async () => {
     <div class="tier-item-view"><div><img></div><div class="item-title">Palworld</div></div>`);
   await h.flush();
   assert.equal(h.document.querySelector(".tier-item-view").dataset.hsfCard, "owned");
+});
+
+test("edition fallback ownership labels the base game without claiming the extras", async () => {
+  let baseGameOnly = true;
+  const h = harness(fixture, "/games/test", item => ({ ...item, match: { baseGameOnly: item.title === "Palworld" && baseGameOnly } }));
+  await h.flush();
+  const first = h.document.querySelector('[data-testid="bundle-item-card"]');
+  assert.equal(first.querySelector(".hsf-owned-ribbon").getAttribute("aria-label"), "Base game owned");
+  assert.equal(first.querySelector(".hsf-status__label").textContent, "Edition extras not checked");
+  assert.match(h.document.querySelector(".hsf-summary").textContent, /5 owned.*1 base game owned/);
+  h.mutate(); await h.flush();
+  assert.equal(first.querySelectorAll(".hsf-owned-ribbon").length, 1);
+  baseGameOnly = false;
+  h.refresh(); await h.flush();
+  assert.equal(first.querySelector(".hsf-owned-ribbon").getAttribute("aria-label"), "Owned on Steam");
+  assert.equal(first.querySelector(".hsf-status"), null);
 });
