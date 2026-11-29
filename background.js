@@ -14,7 +14,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
   var TITLE_CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
   var TITLE_MISS_MAX_AGE = 3 * 24 * 60 * 60 * 1000;
   var TITLE_ERROR_MAX_AGE = 5 * 60 * 1000;
-  var TITLE_CACHE_VERSION = 7;
+  var TITLE_CACHE_VERSION = 8;
   var TITLE_CACHE_MAX_ENTRIES = 1000;
   var MAX_ANALYSIS_ITEMS = 100;
   var MAX_TITLE_LENGTH = 300;
@@ -649,7 +649,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     };
   }
 
-  function titleMatch(appId, steamName, confidence) {
+  function titleMatch(appId, steamName, confidence, baseGameOnly) {
     appId = normalizeAppId(appId);
     if (!appId) {
       return noTitleMatch(confidence);
@@ -657,6 +657,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     return {
       appId: appId,
       steamName: shared.plainText(steamName, MAX_TITLE_LENGTH) || null,
+      baseGameOnly: baseGameOnly === true,
       confidence: Number.isFinite(Number(confidence)) ? Math.max(0, Math.min(1, Number(confidence))) : 0,
       fetchedAt: Date.now(),
       version: TITLE_CACHE_VERSION
@@ -767,6 +768,26 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
       });
 
     var best = ranked[0];
+    var fallback = shared.steamTitleFallback(title);
+    if (fallback && (!best || best.score < 1)) {
+      var fallbackPayload = await getJson("https://store.steampowered.com/api/storesearch/?term=" +
+        encodeURIComponent(fallback.title) + "&l=english&cc=us");
+      var exact = (Array.isArray(fallbackPayload.items) ? fallbackPayload.items.slice(0, 50) : [])
+        .find(function exactBaseGame(item) {
+          return item && item.type === "app" && normalizeAppId(item.id) &&
+            shared.titleScore(fallback.title, item.name) === 1;
+        });
+      if (exact) {
+        // Edition names often identify packages, not apps. Confirm the base
+        // game type and disclose that owning it does not verify edition DLC.
+        var fallbackDetails = await getSteamAppDetails(exact.id);
+        if (fallbackDetails && fallbackDetails.type === "game" &&
+            shared.titleScore(fallback.title, fallbackDetails.name) === 1) {
+          return titleMatch(exact.id, fallbackDetails.name, 1, fallback.baseGameOnly);
+        }
+      }
+      return noTitleMatch(0);
+    }
     var hasDlcSuffix = /\bdlc\b/i.test(title);
     if ((!best || best.score < 0.72) && hasDlcSuffix) {
       var parentDlcMatch = await searchDlcFromParent(title);
@@ -832,6 +853,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
       cache[pair[0]] = {
         appId: normalizeAppId(entry.appId) || null,
         steamName: shared.plainText(entry.steamName, MAX_TITLE_LENGTH) || null,
+        baseGameOnly: entry.baseGameOnly === true,
         confidence: Number.isFinite(Number(entry.confidence))
           ? Math.max(0, Math.min(1, Number(entry.confidence)))
           : 0,
@@ -930,6 +952,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     return {
       appId: normalizeAppId(match.appId) || null,
       steamName: shared.plainText(match.steamName, MAX_TITLE_LENGTH) || null,
+      baseGameOnly: match.baseGameOnly === true,
       confidence: Number.isFinite(Number(match.confidence))
         ? Math.max(0, Math.min(1, Number(match.confidence)))
         : 0

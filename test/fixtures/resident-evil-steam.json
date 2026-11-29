@@ -1,0 +1,302 @@
+{
+  "source": "Reduced Humble card titles and public Steam storesearch/appdetails responses captured 2026-11-29.",
+  "titles": [
+    "Resident Evil 0 HD Remaster",
+    "Resident Evil HD Remaster",
+    "Resident Evil 2",
+    "Resident Evil 3",
+    "Resident Evil 4 HD (2005)",
+    "Resident Evil 5 Gold Edition",
+    "Resident Evil 6 Complete",
+    "RESIDENT EVIL 7 biohazard Gold Edition",
+    "Resident Evil Village Gold Edition"
+  ],
+  "searches": {
+    "Resident Evil 0": [
+      {
+        "id": 339340,
+        "name": "Resident Evil 0",
+        "type": "app"
+      },
+      {
+        "id": 381712,
+        "name": "Resident Evil 0 Costume Pack 3",
+        "type": "app"
+      },
+      {
+        "id": 381711,
+        "name": "Resident Evil 0 Costume Pack 2",
+        "type": "app"
+      },
+      {
+        "id": 381713,
+        "name": "Resident Evil 0 Costume Pack 4",
+        "type": "app"
+      },
+      {
+        "id": 381710,
+        "name": "Resident Evil 0 Costume Pack 1",
+        "type": "app"
+      },
+      {
+        "id": 381716,
+        "name": "Resident Evil 0 Fan Design T-shirt Pack",
+        "type": "app"
+      },
+      {
+        "id": 406140,
+        "name": "Resident Evil 0 \"Shadow of Fear\" Rebecca T-shirt",
+        "type": "app"
+      }
+    ],
+    "Resident Evil": [
+      {
+        "id": 2050650,
+        "name": "Resident Evil 4",
+        "type": "app"
+      },
+      {
+        "id": 4824610,
+        "name": "Resident Evil Veronica",
+        "type": "app"
+      },
+      {
+        "id": 883710,
+        "name": "Resident Evil 2",
+        "type": "app"
+      },
+      {
+        "id": 3764200,
+        "name": "Resident Evil Requiem",
+        "type": "app"
+      },
+      {
+        "id": 418370,
+        "name": "Resident Evil 7 Biohazard",
+        "type": "app"
+      },
+      {
+        "id": 952060,
+        "name": "Resident Evil 3",
+        "type": "app"
+      },
+      {
+        "id": 21690,
+        "name": "Resident Evil 5",
+        "type": "app"
+      },
+      {
+        "id": 221040,
+        "name": "Resident Evil 6",
+        "type": "app"
+      },
+      {
+        "id": 304240,
+        "name": "Resident Evil",
+        "type": "app"
+      },
+      {
+        "id": 339340,
+        "name": "Resident Evil 0",
+        "type": "app"
+      }
+    ],
+    "Resident Evil 4 (2005)": [
+      {
+        "id": 254700,
+        "name": "Resident Evil 4 (2005)",
+        "type": "app"
+      }
+    ],
+    "Resident Evil 5": [
+      {
+        "id": 21690,
+        "name": "Resident Evil 5",
+        "type": "app"
+      },
+      {
+        "id": 352000,
+        "name": "Resident Evil 5 - UNTOLD STORIES BUNDLE",
+        "type": "app"
+      },
+      {
+        "id": 2197328,
+        "name": "Resident Evil 4 Weapon Exclusive Upgrade Ticket x5 (A)",
+        "type": "app"
+      }
+    ],
+    "Resident Evil 6": [
+      {
+        "id": 221040,
+        "name": "Resident Evil 6",
+        "type": "app"
+      },
+      {
+        "id": 236080,
+        "name": "Resident Evil 6 Wallpaper",
+        "type": "app"
+      },
+      {
+        "id": 232530,
+        "name": "Resident Evil 6: Onslaught mode",
+        "type": "app"
+      },
+      {
+        "id": 232550,
+        "name": "Resident Evil 6: Predator mode",
+        "type": "app"
+      },
+      {
+        "id": 229950,
+        "name": "Resident Evil 6 Benchmark Tool",
+        "type": "app"
+      },
+      {
+        "id": 232570,
+        "name": "Resident Evil 6: Siege Mode",
+        "type": "app"
+      },
+      {
+        "id": 232590,
+        "name": "Resident Evil 6: Survivors Mode",
+        "type": "app"
+      }
+    ],
+    "Resident Evil 7 biohazard": [
+      {
+        "id": 418370,
+        "name": "Resident Evil 7 Biohazard",
+        "type": "app"
+      },
+      {
+        "id": 583810,
+        "name": "Resident Evil 7 biohazard Original Soundtrack",
+        "type": "app"
+      }
+    ],
+    "Resident Evil Village": [
+      {
+        "id": 1196590,
+        "name": "Resident Evil Village",
+        "type": "app"
+      },
+      {
+        "id": 1731080,
+        "name": "Resident Evil Village - Winters’ Expansion",
+        "type": "app"
+      },
+      {
+        "id": 1608280,
+        "name": "Resident Evil Village Original Soundtrack",
+        "type": "app"
+      },
+      {
+        "id": 1731081,
+        "name": "Resident Evil Village - Street Wolf Outfit",
+        "type": "app"
+      },
+      {
+        "id": 1456363,
+        "name": "Resident Evil Village - Survival Resources Pack",
+        "type": "app"
+      },
+      {
+        "id": 1456362,
+        "name": "Resident Evil Village - Mr. Raccoon Weapon Charm",
+        "type": "app"
+      },
+      {
+        "id": 1456361,
+        "name": "Resident Evil Village - Extra Content Shop All Access Voucher",
+        "type": "app"
+      },
+      {
+        "id": 2062120,
+        "name": "Resident Evil Village Gold Edition Gameplay Demo",
+        "type": "app"
+      },
+      {
+        "id": 1456360,
+        "name": "Resident Evil Village - Trauma Pack",
+        "type": "app"
+      },
+      {
+        "id": 1252652,
+        "name": "Resident Evil 7 Gold Edition & Village Gold Edition",
+        "type": "sub"
+      }
+    ],
+    "Resident Evil 0 HD Remaster": [],
+    "Resident Evil HD Remaster": [],
+    "Resident Evil 2": [
+      {
+        "id": 883710,
+        "name": "Resident Evil 2",
+        "type": "app"
+      },
+      {
+        "id": 4249110,
+        "name": "Resident Evil 2 (1998)",
+        "type": "app"
+      }
+    ],
+    "Resident Evil 3": [
+      {
+        "id": 952060,
+        "name": "Resident Evil 3",
+        "type": "app"
+      },
+      {
+        "id": 4249120,
+        "name": "Resident Evil 3 Nemesis (1999)",
+        "type": "app"
+      }
+    ],
+    "Resident Evil 4 HD (2005)": [],
+    "Resident Evil 5 Gold Edition": [],
+    "Resident Evil 6 Complete": [],
+    "RESIDENT EVIL 7 biohazard Gold Edition": [],
+    "Resident Evil Village Gold Edition": [
+      {
+        "id": 2062120,
+        "name": "Resident Evil Village Gold Edition Gameplay Demo",
+        "type": "app"
+      },
+      {
+        "id": 1252652,
+        "name": "Resident Evil 7 Gold Edition & Village Gold Edition",
+        "type": "sub"
+      }
+    ]
+  },
+  "details": {
+    "21690": {
+      "type": "game",
+      "name": "Resident Evil 5"
+    },
+    "221040": {
+      "type": "game",
+      "name": "Resident Evil 6"
+    },
+    "254700": {
+      "type": "game",
+      "name": "Resident Evil 4 (2005)"
+    },
+    "304240": {
+      "type": "game",
+      "name": "Resident Evil"
+    },
+    "339340": {
+      "type": "game",
+      "name": "Resident Evil 0"
+    },
+    "418370": {
+      "type": "game",
+      "name": "Resident Evil 7 Biohazard"
+    },
+    "1196590": {
+      "type": "game",
+      "name": "Resident Evil Village"
+    }
+  }
+}

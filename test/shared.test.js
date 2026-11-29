@@ -43,6 +43,17 @@ test("scores exact Steam search matches above partial matches", () => {
   assert.ok(shared.titleScore("PlateUp!", "A completely different game") < 0.72);
 });
 
+test("Steam scores distinguish sequel numbers, release years, and auxiliary products", () => {
+  for (const [title, candidate] of [
+    ["Resident Evil", "Resident Evil 0"], ["Resident Evil 5", "Resident Evil 6"],
+    ["Resident Evil 4 (2005)", "Resident Evil 4"],
+    ["Resident Evil Village Gold Edition", "Resident Evil Village Gold Edition Gameplay Demo"],
+    ["Resident Evil 6", "Resident Evil 6 Benchmark Tool"],
+    ["Resident Evil 7 Biohazard", "Resident Evil 7 Biohazard Original Soundtrack"]
+  ]) assert.equal(shared.titleScore(title, candidate), 0);
+  assert.equal(shared.titleScore("Game 2 Demo", "Game 2 Demo"), 1);
+});
+
 test("coalesces mutations without discarding an in-flight analysis", async () => {
   let finishFirstRun;
   const firstRun = new Promise((resolve) => { finishFirstRun = resolve; });

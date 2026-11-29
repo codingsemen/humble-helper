@@ -37,7 +37,7 @@
     return normalizeTitle(value)
       .split(" ")
       .filter(function filterToken(token) {
-        return token.length > 1;
+        return token.length > 1 || /^\d+$/.test(token);
       });
   }
 
@@ -51,6 +51,16 @@
       return 1;
     }
 
+    // Sequel numbers and release years identify different games, not noise.
+    var leftNumbers = Array.from(new Set(left.match(/\b\d+\b/g) || [])).sort().join(" ");
+    var rightNumbers = Array.from(new Set(right.match(/\b\d+\b/g) || [])).sort().join(" ");
+    if (leftNumbers !== rightNumbers) return 0;
+    var auxiliaryTypes = ["demo", "benchmark", "soundtrack", "playtest", "dedicated server"];
+    if (auxiliaryTypes.some(function unrelatedProduct(kind) {
+      return (" " + right + " ").includes(" " + kind + " ") &&
+        !(" " + left + " ").includes(" " + kind + " ");
+    })) return 0;
+
     var leftTokens = titleTokens(left);
     var rightTokens = titleTokens(right);
     var rightSet = new Set(rightTokens);
@@ -60,6 +70,21 @@
     var tokenScore = overlap / Math.max(leftTokens.length, rightTokens.length, 1);
     var substringScore = right.indexOf(left) === 0 || left.indexOf(right) === 0 ? 0.88 : 0;
     return Math.max(tokenScore, substringScore);
+  }
+
+  function steamTitleFallback(title) {
+    // Verified storefront aliases. Preserve release years so originals cannot
+    // resolve to remakes; do not strip "HD Remaster" indiscriminately.
+    var aliases = {
+      "resident evil 0 hd remaster": "Resident Evil 0",
+      "resident evil hd remaster": "Resident Evil",
+      "resident evil 4 hd 2005": "Resident Evil 4 (2005)"
+    };
+    var key = normalizeTitle(title);
+    var alias = Object.prototype.hasOwnProperty.call(aliases, key) ? aliases[key] : null;
+    if (alias) return { title: alias, baseGameOnly: false };
+    var baseTitle = String(title).replace(/\s+(?:(?:gold|deluxe|ultimate|complete|definitive|collector'?s)\s+edition|complete)$/i, "").trim();
+    return baseTitle && baseTitle !== title ? { title: baseTitle, baseGameOnly: true } : null;
   }
 
   function uniqueStrings(values) {
@@ -484,6 +509,7 @@
     safeHumbleBundleUrl: safeHumbleBundleUrl,
     sanitizeGameBundle: sanitizeGameBundle,
     sendRuntimeMessage: sendRuntimeMessage,
+    steamTitleFallback: steamTitleFallback,
     titleScore: titleScore,
     titleTokens: titleTokens,
     uniqueStrings: uniqueStrings
