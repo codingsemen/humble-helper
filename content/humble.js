@@ -177,25 +177,40 @@
     return style.display !== "none" && style.visibility !== "hidden" && element.getBoundingClientRect().width > 0;
   }
 
-  function candidateCardsForTitle(title) {
+  // Map each visible bundle card to its normalized title once per render, so
+  // marking N items costs one pass over the cards instead of N passes with
+  // layout reads. Returns null when the page has no known card layout.
+  function indexBundleCards() {
+    var cards = Array.from(document.querySelectorAll(CARD_SELECTOR)).slice(0, 500);
+    if (!cards.length) {
+      return null;
+    }
+    var index = new Map();
+    cards.forEach(function indexCard(card) {
+      if (card.matches('[data-testid="bundle-item-card"]') &&
+          !card.querySelector('[data-testid="platform-icons"] [aria-label="Steam"]')) {
+        return;
+      }
+      var key = shared.normalizeTitle(cardTitle(card));
+      if (!key || !isVisible(card)) {
+        return;
+      }
+      if (!index.has(key)) {
+        index.set(key, []);
+      }
+      index.get(key).push(card);
+    });
+    return index;
+  }
+
+  function candidateCardsForTitle(title, cardIndex) {
     var normalizedTitle = shared.normalizeTitle(title);
     if (!normalizedTitle) {
       return [];
     }
-    var bundleCards = Array.from(document.querySelectorAll(CARD_SELECTOR)).slice(0, 500)
-      .filter(isVisible)
-      .filter(function cardContainsTitle(card) {
-        return shared.normalizeTitle(cardTitle(card)) === normalizedTitle &&
-          (!card.matches('[data-testid="bundle-item-card"]') ||
-            Boolean(card.querySelector('[data-testid="platform-icons"] [aria-label="Steam"]')));
-      });
-    if (bundleCards.length) {
-      return bundleCards;
-    }
-
     // Do not fall back to unrelated headings when the known card layout exists.
-    if (document.querySelector(CARD_SELECTOR)) {
-      return [];
+    if (cardIndex) {
+      return cardIndex.get(normalizedTitle) || [];
     }
 
     var headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'], a")).slice(0, 2000)
@@ -260,6 +275,16 @@
     }[state] || "";
   }
 
+  function statusText(item) {
+    var match = item.match || {};
+    if ((item.state === "owned" || item.state === "both") && match.baseGameOnly) {
+      return match.dlcTotal > 0
+        ? "Add-ons owned: " + match.dlcOwned + " of " + match.dlcTotal
+        : "Edition extras not checked";
+    }
+    return statusLabel(item.state);
+  }
+
   function createStatus(item) {
     var status = document.createElement("div");
     status.className = "hsf-status hsf-status--" + item.state;
@@ -270,8 +295,7 @@
     icon.setAttribute("aria-hidden", "true");
     icon.textContent = statusIcon(item.state);
     label.className = "hsf-status__label";
-    label.textContent = item.state === "owned" && item.match && item.match.baseGameOnly
-      ? "Edition extras not checked" : statusLabel(item.state);
+    label.textContent = statusText(item);
     status.append(icon, label);
     return status;
   }
@@ -368,6 +392,7 @@
   function renderMarks(bundle, analysis) {
     var settings = analysis.settings || { showWishlist: true, dimOwned: true };
     var desiredCards = new Map();
+    var cardIndex = indexBundleCards();
     (analysis.items || []).forEach(function renderItem(item) {
       if (item.state === "wishlist" && !settings.showWishlist) {
         return;
@@ -375,7 +400,7 @@
       if (!["owned", "wishlist", "both", "unmatched"].includes(item.state)) {
         return;
       }
-      candidateCardsForTitle(item.title).forEach(function markMatchingCard(card) {
+      candidateCardsForTitle(item.title, cardIndex).forEach(function markMatchingCard(card) {
         desiredCards.set(card, item);
       });
     });
@@ -402,7 +427,8 @@
       var isCurrent = card.dataset.hsfCard === item.state &&
         (!shouldRibbon || ribbon && ribbon.getAttribute("aria-label") === (baseGameOnly ? "Base game owned" : "Owned on Steam")) &&
         Boolean(status) === shouldShowStatus &&
-        (!shouldShowStatus || status.dataset.hsfMachine === (item.machineName || "")) &&
+        (!shouldShowStatus || status.dataset.hsfMachine === (item.machineName || "") &&
+          status.textContent.endsWith(statusText(item))) &&
         card.classList.contains("hsf-card--dim") === shouldDim &&
         ribbonPlaced === shouldRibbon &&
         wishlistRibbonPlaced === shouldWishlistRibbon;
@@ -487,9 +513,12 @@
       type: "ANALYZE_BUNDLE",
       items: bundle.items
     });
-    var settings = await shared.sendRuntimeMessage(browserApi, { type: "GET_SETTINGS" });
-    analysis.settings = settings;
-    publishDonationSettings(settings);
+    // Current backgrounds return settings with the analysis. Ask separately
+    // only when talking to an older background during an add-on update.
+    if (!analysis.settings) {
+      analysis.settings = await shared.sendRuntimeMessage(browserApi, { type: "GET_SETTINGS" });
+    }
+    publishDonationSettings(analysis.settings);
 
     var currentPageBundle = parseBundle();
     if (!currentPageBundle || bundleSignature(currentPageBundle) !== signature) {
@@ -514,16 +543,17 @@
     }, 250);
   }
 
+  var EXTENSION_NODE_SELECTOR = ".hsf-status, .hsf-summary, .hsf-owned-ribbon, .hsf-wishlist-ribbon, .hsf-badge";
+
+  // Ignore mutations caused only by the extension's own marks, otherwise
+  // every render would schedule another scan.
   function belongsToExtension(mutation) {
-    if (mutation.target && mutation.target.closest && mutation.target.closest(".hsf-status, .hsf-summary, .hsf-owned-ribbon, .hsf-wishlist-ribbon")) {
+    if (mutation.target && mutation.target.closest && mutation.target.closest(EXTENSION_NODE_SELECTOR)) {
       return true;
     }
     var changedNodes = Array.from(mutation.addedNodes || []).concat(Array.from(mutation.removedNodes || []));
     return changedNodes.length > 0 && changedNodes.every(function isExtensionNode(node) {
-      return node.nodeType === Node.ELEMENT_NODE &&
-        (node.classList.contains("hsf-status") || node.classList.contains("hsf-summary") || node.classList.contains("hsf-owned-ribbon") ||
-          node.classList.contains("hsf-wishlist-ribbon") || node.classList.contains("hsf-badge") ||
-          (node.closest && node.closest(".hsf-status, .hsf-summary, .hsf-owned-ribbon, .hsf-wishlist-ribbon")));
+      return node.nodeType === Node.ELEMENT_NODE && Boolean(node.closest && node.closest(EXTENSION_NODE_SELECTOR));
     });
   }
 

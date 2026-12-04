@@ -14,7 +14,7 @@ It watches the current Humble game-bundle catalog, highlights games and DLC alre
 - Caches the signed-in Steam library and wishlist locally, avoiding repeated account requests.
 - Marks owned, wishlisted, and unresolved Steam items directly on Humble bundle pages.
 - Resolves Steam games and DLC conservatively and caches title-to-app mappings.
-- Labels edition fallbacks as “Base game owned”; Gold/Complete edition extras are not inferred from base-game ownership.
+- Resolves editions such as “Game of the Year”, “Deluxe” or “Director's Cut” to their base game and labels them “Base game owned” with the number of that game's add-ons already in the library. An edition only counts as fully owned when the base game and every add-on Steam lists for it are owned.
 - Applies a configurable developer / charity / Humble allocation. The default is `50 / 50 / 0`; Humble's mandatory minimum is preserved automatically.
 - Produces separate Firefox and Chrome packages from the same source.
 

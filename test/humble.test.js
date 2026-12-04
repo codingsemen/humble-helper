@@ -8,7 +8,7 @@ const fixture = fs.readFileSync(require.resolve("./fixtures/humble-next-cards.ht
 const content = fs.readFileSync(require.resolve("../content/humble.js"), "utf8");
 const shared = fs.readFileSync(require.resolve("../shared.js"), "utf8");
 
-function harness(html = fixture, pathname = "/games/survival-fittest", decorate = item => item) {
+function harness(html = fixture, pathname = "/games/survival-fittest", decorate = item => item, { analysisSettings } = {}) {
   const { window, document } = parseHTML(`<html><body>${html}</body></html>`);
   const timers = new Map();
   const messages = [];
@@ -29,7 +29,10 @@ function harness(html = fixture, pathname = "/games/survival-fittest", decorate 
       async sendMessage(message) {
         messages.push(JSON.parse(JSON.stringify(message)));
         if (message.type === "GET_SETTINGS") return { showWishlist: true, dimOwned: true };
-        return { items: message.items.map((item, index) => decorate({ ...item, state: index % 2 ? "wishlist" : "owned" })) };
+        return {
+          ...(analysisSettings ? { settings: analysisSettings } : {}),
+          items: message.items.map((item, index) => decorate({ ...item, state: index % 2 ? "wishlist" : "owned" }))
+        };
       }
     } }
   };
@@ -139,4 +142,31 @@ test("edition fallback ownership labels the base game without claiming the extra
   h.refresh(); await h.flush();
   assert.equal(first.querySelector(".hsf-owned-ribbon").getAttribute("aria-label"), "Owned on Steam");
   assert.equal(first.querySelector(".hsf-status"), null);
+});
+
+test("edition fallback shows how many of the base game's add-ons are owned", async () => {
+  let dlcOwned = 1;
+  const h = harness(fixture, "/games/test", item => ({
+    ...item,
+    match: item.title === "Palworld" ? { baseGameOnly: true, dlcOwned, dlcTotal: 7 } : { baseGameOnly: false }
+  }));
+  await h.flush();
+  const first = h.document.querySelector('[data-testid="bundle-item-card"]');
+  assert.equal(first.querySelector(".hsf-owned-ribbon").getAttribute("aria-label"), "Base game owned");
+  assert.equal(first.querySelector(".hsf-status__label").textContent, "Add-ons owned: 1 of 7");
+  dlcOwned = 3;
+  h.refresh(); await h.flush();
+  assert.equal(first.querySelector(".hsf-status__label").textContent, "Add-ons owned: 3 of 7");
+  assert.equal(first.querySelectorAll(".hsf-status").length, 1);
+});
+
+test("uses settings returned with the analysis instead of asking again", async () => {
+  const settingsRequests = h => h.messages.filter(message => message.type === "GET_SETTINGS").length;
+  const current = harness(fixture, "/games/test", item => item, { analysisSettings: { showWishlist: true, dimOwned: false } });
+  await current.flush();
+  assert.equal(settingsRequests(current), 1, "only the initial donation-settings request");
+  assert.equal(current.document.querySelector(".hsf-card--dim"), null, "returned settings are applied");
+  const older = harness(fixture, "/games/test");
+  await older.flush();
+  assert.equal(settingsRequests(older), 2, "older backgrounds without settings in the analysis still work");
 });
