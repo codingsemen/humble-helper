@@ -14,11 +14,12 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
   var TITLE_CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
   var TITLE_MISS_MAX_AGE = 3 * 24 * 60 * 60 * 1000;
   var TITLE_ERROR_MAX_AGE = 5 * 60 * 1000;
-  var TITLE_CACHE_VERSION = 8;
+  var TITLE_CACHE_VERSION = 9;
   var TITLE_CACHE_MAX_ENTRIES = 1000;
   var MAX_ANALYSIS_ITEMS = 100;
   var MAX_TITLE_LENGTH = 300;
   var MAX_ACCOUNT_APP_IDS = 100000;
+  var MAX_EDITION_DLC_IDS = 300;
   var REQUEST_TIMEOUT = 20 * 1000;
   var CATALOG_RESPONSE_MAX_LENGTH = 10 * 1024 * 1024;
   var LOGIN_RESPONSE_MAX_LENGTH = 2 * 1024 * 1024;
@@ -649,7 +650,11 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     };
   }
 
-  function titleMatch(appId, steamName, confidence, baseGameOnly) {
+  function editionDlcIds(values) {
+    return uniqueAppIds(values).slice(0, MAX_EDITION_DLC_IDS);
+  }
+
+  function titleMatch(appId, steamName, confidence, baseGameOnly, dlcAppIds) {
     appId = normalizeAppId(appId);
     if (!appId) {
       return noTitleMatch(confidence);
@@ -658,6 +663,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
       appId: appId,
       steamName: shared.plainText(steamName, MAX_TITLE_LENGTH) || null,
       baseGameOnly: baseGameOnly === true,
+      dlcAppIds: baseGameOnly === true ? editionDlcIds(dlcAppIds) : [],
       confidence: Number.isFinite(Number(confidence)) ? Math.max(0, Math.min(1, Number(confidence))) : 0,
       fetchedAt: Date.now(),
       version: TITLE_CACHE_VERSION
@@ -783,7 +789,9 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
         var fallbackDetails = await getSteamAppDetails(exact.id);
         if (fallbackDetails && fallbackDetails.type === "game" &&
             shared.titleScore(fallback.title, fallbackDetails.name) === 1) {
-          return titleMatch(exact.id, fallbackDetails.name, 1, fallback.baseGameOnly);
+          // Keep the base game's add-on list so an edition can still count as
+          // fully owned when every one of its add-ons is in the library.
+          return titleMatch(exact.id, fallbackDetails.name, 1, fallback.baseGameOnly, fallbackDetails.dlc);
         }
       }
       return noTitleMatch(0);
@@ -854,6 +862,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
         appId: normalizeAppId(entry.appId) || null,
         steamName: shared.plainText(entry.steamName, MAX_TITLE_LENGTH) || null,
         baseGameOnly: entry.baseGameOnly === true,
+        dlcAppIds: entry.baseGameOnly === true ? editionDlcIds(entry.dlcAppIds) : [],
         confidence: Number.isFinite(Number(entry.confidence))
           ? Math.max(0, Math.min(1, Number(entry.confidence)))
           : 0,
@@ -945,14 +954,23 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     return "available";
   }
 
-  function publicTitleMatch(match) {
+  // Only aggregate counts leave the background, never the account's app IDs.
+  function publicTitleMatch(match, ownedAppIds) {
     if (!match) {
       return null;
     }
+    var dlcAppIds = match.baseGameOnly === true ? editionDlcIds(match.dlcAppIds) : [];
+    var dlcOwned = dlcAppIds.filter(function ownedDlc(id) { return ownedAppIds.has(id); }).length;
+    // Owning the base game plus every add-on Steam lists for it covers any
+    // edition of that game, so it no longer needs the base-game caveat.
+    var coversEdition = dlcAppIds.length > 0 && dlcOwned === dlcAppIds.length &&
+      ownedAppIds.has(String(match.appId));
     return {
       appId: normalizeAppId(match.appId) || null,
       steamName: shared.plainText(match.steamName, MAX_TITLE_LENGTH) || null,
-      baseGameOnly: match.baseGameOnly === true,
+      baseGameOnly: match.baseGameOnly === true && !coversEdition,
+      dlcOwned: dlcOwned,
+      dlcTotal: dlcAppIds.length,
       confidence: Number.isFinite(Number(match.confidence))
         ? Math.max(0, Math.min(1, Number(match.confidence)))
         : 0
@@ -1002,7 +1020,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
           title: item.title,
           machineName: item.machineName,
           type: item.type,
-          match: publicTitleMatch(match),
+          match: publicTitleMatch(match, ownedAppIds),
           state: statusForMatch(match, snapshot, ownedAppIds, wishlistAppIds)
         };
       })

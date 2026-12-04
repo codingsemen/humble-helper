@@ -72,6 +72,19 @@
     return Math.max(tokenScore, substringScore);
   }
 
+  // Storefront edition names usually identify Steam bundles or packages, not
+  // apps. Stripping them yields the base game, which is only ever reported as
+  // "base game owned" unless every add-on of that game is owned as well.
+  // Separators cover "Frostpunk: Game of the Year Edition" and
+  // "Deus Ex - Director's Cut" as well as plain "Palworld Deluxe Edition".
+  var EDITION_SUFFIX = new RegExp(
+    "(?:\\s*[:\\-\\u2013\\u2014]\\s*|\\s+)\\(?(?:" +
+      "(?:game of the year|goty|digital deluxe|collector'?s|director'?s|[a-z0-9]+)\\s+edition" +
+      "|goty|complete(?:\\s+(?:pack|collection))?|director'?s cut" +
+    ")\\)?$",
+    "i"
+  );
+
   function steamTitleFallback(title) {
     // Verified storefront aliases. Preserve release years so originals cannot
     // resolve to remakes; do not strip "HD Remaster" indiscriminately.
@@ -83,8 +96,11 @@
     var key = normalizeTitle(title);
     var alias = Object.prototype.hasOwnProperty.call(aliases, key) ? aliases[key] : null;
     if (alias) return { title: alias, baseGameOnly: false };
-    var baseTitle = String(title).replace(/\s+(?:(?:gold|deluxe|ultimate|complete|definitive|collector'?s)\s+edition|complete)$/i, "").trim();
-    return baseTitle && baseTitle !== title ? { title: baseTitle, baseGameOnly: true } : null;
+    var source = String(title || "");
+    var baseTitle = source.replace(EDITION_SUFFIX, "").replace(/[\s:\-\u2013\u2014]+$/, "").trim();
+    return baseTitle && baseTitle !== source && normalizeTitle(baseTitle)
+      ? { title: baseTitle, baseGameOnly: true }
+      : null;
   }
 
   function uniqueStrings(values) {

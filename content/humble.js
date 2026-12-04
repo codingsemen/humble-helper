@@ -260,6 +260,16 @@
     }[state] || "";
   }
 
+  function statusText(item) {
+    var match = item.match || {};
+    if ((item.state === "owned" || item.state === "both") && match.baseGameOnly) {
+      return match.dlcTotal > 0
+        ? "Add-ons owned: " + match.dlcOwned + " of " + match.dlcTotal
+        : "Edition extras not checked";
+    }
+    return statusLabel(item.state);
+  }
+
   function createStatus(item) {
     var status = document.createElement("div");
     status.className = "hsf-status hsf-status--" + item.state;
@@ -270,8 +280,7 @@
     icon.setAttribute("aria-hidden", "true");
     icon.textContent = statusIcon(item.state);
     label.className = "hsf-status__label";
-    label.textContent = item.state === "owned" && item.match && item.match.baseGameOnly
-      ? "Edition extras not checked" : statusLabel(item.state);
+    label.textContent = statusText(item);
     status.append(icon, label);
     return status;
   }
@@ -402,7 +411,8 @@
       var isCurrent = card.dataset.hsfCard === item.state &&
         (!shouldRibbon || ribbon && ribbon.getAttribute("aria-label") === (baseGameOnly ? "Base game owned" : "Owned on Steam")) &&
         Boolean(status) === shouldShowStatus &&
-        (!shouldShowStatus || status.dataset.hsfMachine === (item.machineName || "")) &&
+        (!shouldShowStatus || status.dataset.hsfMachine === (item.machineName || "") &&
+          status.textContent.endsWith(statusText(item))) &&
         card.classList.contains("hsf-card--dim") === shouldDim &&
         ribbonPlaced === shouldRibbon &&
         wishlistRibbonPlaced === shouldWishlistRibbon;

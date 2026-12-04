@@ -47,7 +47,7 @@ test("version 7 misses and the cached Village demo are replaced automatically", 
   const result = await analyze([fixture.titles[0], fixture.titles[8]]);
   assert.deepEqual(Array.from(result.items, i => i.state), ["owned", "owned"]);
   assert.equal(result.items[1].match.appId, "1196590");
-  assert.equal(h.getStored().titleCache["resident evil village gold edition"].version, 8);
+  assert.equal(h.getStored().titleCache["resident evil village gold edition"].version, 9);
 });
 
 test("owning only demos or benchmark tools never marks the real games owned", async () => {

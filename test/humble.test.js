@@ -140,3 +140,19 @@ test("edition fallback ownership labels the base game without claiming the extra
   assert.equal(first.querySelector(".hsf-owned-ribbon").getAttribute("aria-label"), "Owned on Steam");
   assert.equal(first.querySelector(".hsf-status"), null);
 });
+
+test("edition fallback shows how many of the base game's add-ons are owned", async () => {
+  let dlcOwned = 1;
+  const h = harness(fixture, "/games/test", item => ({
+    ...item,
+    match: item.title === "Palworld" ? { baseGameOnly: true, dlcOwned, dlcTotal: 7 } : { baseGameOnly: false }
+  }));
+  await h.flush();
+  const first = h.document.querySelector('[data-testid="bundle-item-card"]');
+  assert.equal(first.querySelector(".hsf-owned-ribbon").getAttribute("aria-label"), "Base game owned");
+  assert.equal(first.querySelector(".hsf-status__label").textContent, "Add-ons owned: 1 of 7");
+  dlcOwned = 3;
+  h.refresh(); await h.flush();
+  assert.equal(first.querySelector(".hsf-status__label").textContent, "Add-ons owned: 3 of 7");
+  assert.equal(first.querySelectorAll(".hsf-status").length, 1);
+});
