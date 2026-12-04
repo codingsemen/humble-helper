@@ -177,25 +177,40 @@
     return style.display !== "none" && style.visibility !== "hidden" && element.getBoundingClientRect().width > 0;
   }
 
-  function candidateCardsForTitle(title) {
+  // Map each visible bundle card to its normalized title once per render, so
+  // marking N items costs one pass over the cards instead of N passes with
+  // layout reads. Returns null when the page has no known card layout.
+  function indexBundleCards() {
+    var cards = Array.from(document.querySelectorAll(CARD_SELECTOR)).slice(0, 500);
+    if (!cards.length) {
+      return null;
+    }
+    var index = new Map();
+    cards.forEach(function indexCard(card) {
+      if (card.matches('[data-testid="bundle-item-card"]') &&
+          !card.querySelector('[data-testid="platform-icons"] [aria-label="Steam"]')) {
+        return;
+      }
+      var key = shared.normalizeTitle(cardTitle(card));
+      if (!key || !isVisible(card)) {
+        return;
+      }
+      if (!index.has(key)) {
+        index.set(key, []);
+      }
+      index.get(key).push(card);
+    });
+    return index;
+  }
+
+  function candidateCardsForTitle(title, cardIndex) {
     var normalizedTitle = shared.normalizeTitle(title);
     if (!normalizedTitle) {
       return [];
     }
-    var bundleCards = Array.from(document.querySelectorAll(CARD_SELECTOR)).slice(0, 500)
-      .filter(isVisible)
-      .filter(function cardContainsTitle(card) {
-        return shared.normalizeTitle(cardTitle(card)) === normalizedTitle &&
-          (!card.matches('[data-testid="bundle-item-card"]') ||
-            Boolean(card.querySelector('[data-testid="platform-icons"] [aria-label="Steam"]')));
-      });
-    if (bundleCards.length) {
-      return bundleCards;
-    }
-
     // Do not fall back to unrelated headings when the known card layout exists.
-    if (document.querySelector(CARD_SELECTOR)) {
-      return [];
+    if (cardIndex) {
+      return cardIndex.get(normalizedTitle) || [];
     }
 
     var headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading'], a")).slice(0, 2000)
@@ -377,6 +392,7 @@
   function renderMarks(bundle, analysis) {
     var settings = analysis.settings || { showWishlist: true, dimOwned: true };
     var desiredCards = new Map();
+    var cardIndex = indexBundleCards();
     (analysis.items || []).forEach(function renderItem(item) {
       if (item.state === "wishlist" && !settings.showWishlist) {
         return;
@@ -384,7 +400,7 @@
       if (!["owned", "wishlist", "both", "unmatched"].includes(item.state)) {
         return;
       }
-      candidateCardsForTitle(item.title).forEach(function markMatchingCard(card) {
+      candidateCardsForTitle(item.title, cardIndex).forEach(function markMatchingCard(card) {
         desiredCards.set(card, item);
       });
     });
@@ -497,9 +513,12 @@
       type: "ANALYZE_BUNDLE",
       items: bundle.items
     });
-    var settings = await shared.sendRuntimeMessage(browserApi, { type: "GET_SETTINGS" });
-    analysis.settings = settings;
-    publishDonationSettings(settings);
+    // Current backgrounds return settings with the analysis. Ask separately
+    // only when talking to an older background during an add-on update.
+    if (!analysis.settings) {
+      analysis.settings = await shared.sendRuntimeMessage(browserApi, { type: "GET_SETTINGS" });
+    }
+    publishDonationSettings(analysis.settings);
 
     var currentPageBundle = parseBundle();
     if (!currentPageBundle || bundleSignature(currentPageBundle) !== signature) {

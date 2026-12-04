@@ -25,6 +25,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
   var LOGIN_RESPONSE_MAX_LENGTH = 2 * 1024 * 1024;
   var STEAM_JSON_MAX_LENGTH = 10 * 1024 * 1024;
   var DLC_DETAILS_CONCURRENCY = 4;
+  var TITLE_SEARCH_CONCURRENCY = 3;
   var MANUAL_REFRESH_COOLDOWN = 60 * 1000;
   var SYNC_ALARM = "humble-steam-filter-sync";
   var BUNDLE_ALARM = "humble-helper-bundle-sync";
@@ -230,21 +231,35 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     };
   }
 
-  async function readState() {
-    var state = await browserApi.storage.local.get({
-      snapshot: emptySnapshot,
-      titleCache: {},
-      settings: defaultSettings,
-      bundleCatalog: emptyBundleCatalog,
-      refreshControl: emptyRefreshControl
+  var storedState = {
+    snapshot: { fallback: emptySnapshot, normalize: normalizeSnapshot },
+    titleCache: {
+      fallback: {},
+      normalize: function normalizeTitleCacheRecord(value) { return isRecord(value) ? value : {}; }
+    },
+    settings: {
+      fallback: defaultSettings,
+      normalize: function normalizeStoredSettings(value) { return mergeSettings(null, value); }
+    },
+    bundleCatalog: { fallback: emptyBundleCatalog, normalize: normalizeBundleCatalog },
+    refreshControl: { fallback: emptyRefreshControl, normalize: normalizeRefreshControl }
+  };
+
+  // Read and validate only the requested keys. The Steam snapshot can hold
+  // tens of thousands of app IDs, so frequent messages such as GET_SETTINGS
+  // must not load and re-normalize it.
+  async function readState(keys) {
+    var names = Array.isArray(keys) ? keys : Object.keys(storedState);
+    var defaults = {};
+    names.forEach(function addDefault(name) {
+      defaults[name] = storedState[name].fallback;
     });
-    return {
-      snapshot: normalizeSnapshot(state.snapshot),
-      titleCache: isRecord(state.titleCache) ? state.titleCache : {},
-      settings: mergeSettings(null, state.settings),
-      bundleCatalog: normalizeBundleCatalog(state.bundleCatalog),
-      refreshControl: normalizeRefreshControl(state.refreshControl)
-    };
+    var stored = await browserApi.storage.local.get(defaults);
+    var state = {};
+    names.forEach(function normalizeKey(name) {
+      state[name] = storedState[name].normalize(stored[name]);
+    });
+    return state;
   }
 
   async function saveSnapshot(snapshot) {
@@ -332,7 +347,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
 
   function claimManualRefresh(field) {
     var result = refreshControlQueue.then(async function updateRefreshControl() {
-      var state = await readState();
+      var state = await readState(["refreshControl"]);
       var remaining = cooldownRemaining(state.refreshControl[field]);
       if (remaining > 0) {
         return false;
@@ -409,7 +424,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     }
 
     var bundleTask = (async function performBundleSync() {
-      var state = await readState();
+      var state = await readState(["bundleCatalog"]);
       var catalog = state.bundleCatalog;
       var now = Date.now();
       if (!force && catalog.fetchedAt && now - catalog.fetchedAt < BUNDLE_CATALOG_MAX_AGE) {
@@ -480,7 +495,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
 
   async function getBundleCatalog() {
     var catalog = await refreshBundleCatalog(false);
-    var state = await readState();
+    var state = await readState(["refreshControl"]);
     var newIds = new Set(Array.isArray(catalog.newIds) ? catalog.newIds : []);
     return {
       items: (Array.isArray(catalog.items) ? catalog.items : []).map(function markNew(item) {
@@ -505,7 +520,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     if (bundleSyncPromise) {
       await bundleSyncPromise;
     }
-    var state = await readState();
+    var state = await readState(["bundleCatalog"]);
     state.bundleCatalog = Object.assign({}, state.bundleCatalog, { newIds: [] });
     await saveBundleCatalog(state.bundleCatalog);
     await updateBundleBadge(0);
@@ -525,7 +540,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     }
 
     var syncTask = (async function performSync() {
-      var state = await readState();
+      var state = await readState(["snapshot"]);
       var now = Date.now();
       var boundedSnapshot = expireFailureSnapshot(state.snapshot, now);
       if (boundedSnapshot !== state.snapshot) {
@@ -875,7 +890,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
   }
 
   async function resolveTitlesNow(items) {
-    var state = await readState();
+    var state = await readState(["titleCache"]);
     var cache = pruneTitleCache(state.titleCache);
     var uniqueItems = [];
     var seen = new Set();
@@ -891,26 +906,15 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     var pendingItems = uniqueItems.filter(function needsResolution(item) {
       return !isFreshCacheEntry(cache[item.key]);
     });
-    var nextIndex = 0;
-    async function resolveNext() {
-      while (nextIndex < pendingItems.length) {
-        var item = pendingItems[nextIndex];
-        nextIndex += 1;
-        try {
-          cache[item.key] = await searchSteamTitle(item.title);
-        } catch (error) {
-          cache[item.key] = {
-            appId: null,
-            steamName: null,
-            confidence: 0,
-            fetchedAt: Date.now(),
-            version: TITLE_CACHE_VERSION,
-            error: safeError(error && error.message) || "Search failed"
-          };
-        }
+    await shared.mapWithConcurrency(pendingItems, TITLE_SEARCH_CONCURRENCY, async function resolveItem(item) {
+      try {
+        cache[item.key] = await searchSteamTitle(item.title);
+      } catch (error) {
+        cache[item.key] = Object.assign(noTitleMatch(0), {
+          error: safeError(error && error.message) || "Search failed"
+        });
       }
-    }
-    await Promise.all(Array.from({ length: Math.min(3, pendingItems.length) }, resolveNext));
+    });
 
     var results = uniqueItems.map(function makeResult(item) {
       return {
@@ -1007,6 +1011,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     var ownedAppIds = new Set(snapshot.ownedAppIds || []);
     var wishlistAppIds = new Set(snapshot.wishlistAppIds || []);
     return {
+      settings: await getSettings(),
       snapshot: {
         fetchedAt: snapshot.fetchedAt,
         isLoggedIn: snapshot.isLoggedIn,
@@ -1037,7 +1042,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
   }
 
   async function readStatus() {
-    var state = await readState();
+    var state = await readState(["snapshot", "titleCache", "refreshControl"]);
     var cacheEntries = Object.values(pruneTitleCache(state.titleCache));
     var refreshCooldownMs = cooldownRemaining(state.refreshControl.steamLastManualAt);
     if (state.snapshot.error === "empty_snapshot_unconfirmed" && state.snapshot.emptyConfirmationAt) {
@@ -1062,7 +1067,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
   }
 
   async function getSettings() {
-    return (await readState()).settings;
+    return (await readState(["settings"])).settings;
   }
 
   async function refreshSteamDataManually() {
@@ -1077,7 +1082,7 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
 
   function updateSettings(nextSettings) {
     var result = settingsUpdateQueue.then(async function applySettingsUpdate() {
-      var state = await readState();
+      var state = await readState(["settings"]);
       state.settings = mergeSettings(state.settings, nextSettings);
       await saveSettings(state.settings);
       await broadcastUpdate();

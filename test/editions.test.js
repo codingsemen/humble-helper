@@ -73,7 +73,9 @@ test("edition fallback strips Game of the Year and other suffixes after a separa
 
 test("Frostpunk GOTY resolves to the base game, not Frostpunk 2, and reports add-on coverage", async () => {
   const { analyze } = frostpunkHarness([323190, 1125020]);
-  const [item] = (await analyze()).items;
+  const result = await analyze();
+  const [item] = result.items;
+  assert.equal(result.settings.dimOwned, true, "settings travel with the analysis");
   assert.equal(item.state, "owned");
   assert.equal(item.match.appId, FROSTPUNK);
   assert.equal(item.match.baseGameOnly, true);
