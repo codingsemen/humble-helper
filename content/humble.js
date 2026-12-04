@@ -543,16 +543,17 @@
     }, 250);
   }
 
+  var EXTENSION_NODE_SELECTOR = ".hsf-status, .hsf-summary, .hsf-owned-ribbon, .hsf-wishlist-ribbon, .hsf-badge";
+
+  // Ignore mutations caused only by the extension's own marks, otherwise
+  // every render would schedule another scan.
   function belongsToExtension(mutation) {
-    if (mutation.target && mutation.target.closest && mutation.target.closest(".hsf-status, .hsf-summary, .hsf-owned-ribbon, .hsf-wishlist-ribbon")) {
+    if (mutation.target && mutation.target.closest && mutation.target.closest(EXTENSION_NODE_SELECTOR)) {
       return true;
     }
     var changedNodes = Array.from(mutation.addedNodes || []).concat(Array.from(mutation.removedNodes || []));
     return changedNodes.length > 0 && changedNodes.every(function isExtensionNode(node) {
-      return node.nodeType === Node.ELEMENT_NODE &&
-        (node.classList.contains("hsf-status") || node.classList.contains("hsf-summary") || node.classList.contains("hsf-owned-ribbon") ||
-          node.classList.contains("hsf-wishlist-ribbon") || node.classList.contains("hsf-badge") ||
-          (node.closest && node.closest(".hsf-status, .hsf-summary, .hsf-owned-ribbon, .hsf-wishlist-ribbon")));
+      return node.nodeType === Node.ELEMENT_NODE && Boolean(node.closest && node.closest(EXTENSION_NODE_SELECTOR));
     });
   }
 

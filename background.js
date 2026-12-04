@@ -685,27 +685,60 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
     };
   }
 
-  async function searchDlcFromParent(title) {
-    var separator = title.match(/^(.+?)\s+[-–—]\s+.+/);
-    if (!separator) {
-      return null;
-    }
+  function storeSearchUrl(term) {
+    return "https://store.steampowered.com/api/storesearch/?term=" +
+      encodeURIComponent(term) + "&l=english&cc=us";
+  }
 
-    var parentTerm = separator[1].trim();
-    var searchUrl = "https://store.steampowered.com/api/storesearch/?term=" +
-      encodeURIComponent(parentTerm) + "&l=english&cc=us";
-    var payload = await getJson(searchUrl);
-    var parent = (Array.isArray(payload.items) ? payload.items.slice(0, 50) : [])
-      .filter(function supportedParent(item) {
-        return item && item.id && item.name && item.type === "app";
-      })
-      .map(function scoreParent(item) {
-        return { item: item, score: shared.titleScore(parentTerm, item.name) };
+  // Public store search, without credentials. Returns at most 50 raw items.
+  async function searchStore(term) {
+    var payload = await getJson(storeSearchUrl(term));
+    return Array.isArray(payload && payload.items) ? payload.items.slice(0, 50) : [];
+  }
+
+  function rankByTitle(title, items) {
+    return items
+      .map(function scoreItem(item) {
+        return { item: item, score: shared.titleScore(title, item.name) };
       })
       .sort(function byScore(left, right) {
         return right.score - left.score;
-      })[0];
+      });
+  }
 
+  function hasDlcWord(title) {
+    return /\bdlc\b/i.test(title);
+  }
+
+  function parentTitleOf(title) {
+    var separator = title.match(/^(.+?)\s+[-\u2013\u2014]\s+.+/);
+    return separator ? separator[1].trim() : "";
+  }
+
+  function searchTermsFor(title) {
+    var terms = [title];
+    function addTerm(term) {
+      if (term && !terms.includes(term)) {
+        terms.push(term);
+      }
+    }
+    addTerm(title.replace(/\s+(?:dlc|add[- ]?on|expansion)$/i, "").replace(/\s+/g, " ").trim());
+    if (hasDlcWord(title)) {
+      addTerm(title.replace(/\bdlc\b/i, "").replace(/\s+/g, " ").trim());
+      addTerm(parentTitleOf(title));
+    }
+    return terms;
+  }
+
+  async function searchDlcFromParent(title) {
+    var parentTerm = parentTitleOf(title);
+    if (!parentTerm) {
+      return null;
+    }
+
+    var parent = rankByTitle(parentTerm, (await searchStore(parentTerm)).filter(function supportedParent(item) {
+      return item && item.id && item.name && item.type === "app";
+    }))[0];
     if (!parent || parent.score < 0.72) {
       return null;
     }
@@ -728,103 +761,58 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
         return null;
       }
     });
-    var bestDlc = dlcDetails
-      .filter(Boolean)
-      .map(function scoreDlc(item) {
-        return { item: item, score: shared.titleScore(title, item.name) };
-      })
-      .sort(function byScore(left, right) {
-        return right.score - left.score;
-      })[0];
-
+    var bestDlc = rankByTitle(title, dlcDetails.filter(Boolean))[0];
     return bestDlc && bestDlc.score >= 0.6
       ? titleMatch(bestDlc.item.appId, bestDlc.item.name, bestDlc.score)
       : null;
   }
 
+  // Edition names usually identify Steam bundles or packages. Accept only an
+  // exact base-game title that appdetails confirms is a game.
+  async function resolveEditionFallback(fallback) {
+    var exact = (await searchStore(fallback.title)).find(function exactBaseGame(item) {
+      return item && item.type === "app" && normalizeAppId(item.id) &&
+        shared.titleScore(fallback.title, item.name) === 1;
+    });
+    if (!exact) {
+      return noTitleMatch(0);
+    }
+    var details = await getSteamAppDetails(exact.id);
+    if (!details || details.type !== "game" || shared.titleScore(fallback.title, details.name) !== 1) {
+      return noTitleMatch(0);
+    }
+    // Keep the base game's add-on list so an edition can still count as
+    // fully owned when every one of its add-ons is in the library.
+    return titleMatch(exact.id, details.name, 1, fallback.baseGameOnly, details.dlc);
+  }
+
   async function searchSteamTitle(title) {
-    var searchTerms = [title];
-    var withoutDlcSuffix = title
-      .replace(/\s+(?:dlc|add[- ]?on|expansion)$/i, "")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (withoutDlcSuffix && withoutDlcSuffix !== title) {
-      searchTerms.push(withoutDlcSuffix);
-    }
-    if (/\bdlc\b/i.test(title)) {
-      var withoutDlcWord = title.replace(/\bdlc\b/i, "").replace(/\s+/g, " ").trim();
-      if (withoutDlcWord && !searchTerms.includes(withoutDlcWord)) {
-        searchTerms.push(withoutDlcWord);
-      }
-      var parentTitle = title.match(/^(.+?)\s+[-–—]\s+.+/);
-      if (parentTitle && parentTitle[1] && !searchTerms.includes(parentTitle[1].trim())) {
-        searchTerms.push(parentTitle[1].trim());
-      }
-    }
-    var payload = null;
+    var isDlc = hasDlcWord(title);
     var items = [];
-    for (var term of searchTerms) {
-      var url = "https://store.steampowered.com/api/storesearch/?term=" +
-        encodeURIComponent(term) + "&l=english&cc=us";
-      payload = await getJson(url);
-      if (Array.isArray(payload.items)) {
-        items = items.concat(payload.items.slice(0, 50)).slice(0, 200);
-      }
-      if (!/\bdlc\b/i.test(title) && items.length) {
+    for (var term of searchTermsFor(title)) {
+      items = items.concat(await searchStore(term)).slice(0, 200);
+      // Games stop at the first term with results. DLC titles collect every
+      // variant because Steam often lists the add-on under its parent name.
+      if (!isDlc && items.length) {
         break;
       }
     }
-    var ranked = items
-      .filter(function supportedItem(item) {
-        return item && item.id && item.name && (item.type === "app" || item.type === "dlc");
-      })
-      .map(function scoreItem(item) {
-        return {
-          item: item,
-          score: shared.titleScore(title, item.name)
-        };
-      })
-      .sort(function byScore(left, right) {
-        return right.score - left.score;
-      });
+    var best = rankByTitle(title, items.filter(function supportedItem(item) {
+      return item && item.id && item.name && (item.type === "app" || item.type === "dlc");
+    }))[0];
 
-    var best = ranked[0];
     var fallback = shared.steamTitleFallback(title);
     if (fallback && (!best || best.score < 1)) {
-      var fallbackPayload = await getJson("https://store.steampowered.com/api/storesearch/?term=" +
-        encodeURIComponent(fallback.title) + "&l=english&cc=us");
-      var exact = (Array.isArray(fallbackPayload.items) ? fallbackPayload.items.slice(0, 50) : [])
-        .find(function exactBaseGame(item) {
-          return item && item.type === "app" && normalizeAppId(item.id) &&
-            shared.titleScore(fallback.title, item.name) === 1;
-        });
-      if (exact) {
-        // Edition names often identify packages, not apps. Confirm the base
-        // game type and disclose that owning it does not verify edition DLC.
-        var fallbackDetails = await getSteamAppDetails(exact.id);
-        if (fallbackDetails && fallbackDetails.type === "game" &&
-            shared.titleScore(fallback.title, fallbackDetails.name) === 1) {
-          // Keep the base game's add-on list so an edition can still count as
-          // fully owned when every one of its add-ons is in the library.
-          return titleMatch(exact.id, fallbackDetails.name, 1, fallback.baseGameOnly, fallbackDetails.dlc);
-        }
-      }
-      return noTitleMatch(0);
-    }
-    var hasDlcSuffix = /\bdlc\b/i.test(title);
-    if ((!best || best.score < 0.72) && hasDlcSuffix) {
-      var parentDlcMatch = await searchDlcFromParent(title);
-      if (parentDlcMatch) {
-        return parentDlcMatch;
-      }
+      return resolveEditionFallback(fallback);
     }
     if (!best || best.score < 0.72) {
-      return noTitleMatch(best ? best.score : 0);
+      var parentDlcMatch = isDlc ? await searchDlcFromParent(title) : null;
+      return parentDlcMatch || noTitleMatch(best ? best.score : 0);
     }
 
     // Exact game-name matches do not need a second Steam request. Besides
     // being faster, this avoids rate-limiting a first-time bundle scan.
-    if (best.score === 1 && !/\bdlc\b/i.test(title)) {
+    if (best.score === 1 && !isDlc) {
       return titleMatch(best.item.id, best.item.name, best.score);
     }
 
@@ -837,18 +825,18 @@ if (!globalThis.HumbleSteamFilterShared && typeof importScripts === "function") 
 
     if (details && details.type === "dlc" && details.fullgame && details.fullgame.appid) {
       var fullGameName = details.fullgame.name || "";
-      if (!hasDlcSuffix && shared.titleScore(title, fullGameName) >= 0.9) {
+      if (!isDlc && shared.titleScore(title, fullGameName) >= 0.9) {
         return titleMatch(details.fullgame.appid, fullGameName, shared.titleScore(title, fullGameName));
       }
       // Steam currently reports these search results as type "app" even
       // though appdetails correctly identifies them as DLC. Trust appdetails
       // for the type and keep the DLC id for ownership checking.
-      if (hasDlcSuffix) {
+      if (isDlc) {
         return titleMatch(best.item.id, details.name || best.item.name, best.score);
       }
       return noTitleMatch(best.score);
     }
-    if (hasDlcSuffix) {
+    if (isDlc) {
       var fallbackDlcMatch = await searchDlcFromParent(title);
       if (fallbackDlcMatch) {
         return fallbackDlcMatch;
