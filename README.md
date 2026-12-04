@@ -34,6 +34,10 @@ Humble bundles mix games you want with games you bought three sales ago. Humble 
 
 Open any Humble game bundle and each Steam item is labelled in place, with a summary line such as `Steam: 7 owned · 2 wishlisted · 1 not matched` under the bundle title.
 
+<p align="center">
+  <img width="560" src="docs/images/owned.png" alt="Humble bundle cards with green Owned on Steam labels on the games already in the Steam library">
+</p>
+
 | Label | Meaning |
 | --- | --- |
 | **Owned on Steam** | The game or DLC is in your Steam library. The card is dimmed by default so new-to-you items stand out. |

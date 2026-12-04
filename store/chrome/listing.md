@@ -42,7 +42,7 @@ Privacy first: Steam account data stays in the extension's local browser storage
 The captions for the four upload-ready screenshots should match the screenshots exactly:
 
 1. **Bundle discovery** — Find current Humble game bundles and see your Steam snapshot from the popup.
-2. **Owned items** — Games already owned on Steam are dimmed and labelled directly on the bundle page.
+2. **Owned items** — Games already owned on Steam are labelled and outlined directly on the bundle page.
 3. **Donation settings** — Choose a developer, charity, and Humble split with a live 100% total indicator.
 4. **Automatic allocation** — Humble Helper applies the saved split when Humble's checkout allocation controls appear.
 
